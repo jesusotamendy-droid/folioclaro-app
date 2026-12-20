@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<title>FolioClaro Offline</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<style>
+*{box-sizing:border-box}body{font-family:system-ui,sans-serif;background:#0f172a;color:#f8fafc;margin:0;padding:14px;display:flex;justify-content:center}
+.app{width:100%;max-width:460px}h1{margin:0;font-size:1.3rem;color:#10b981}.sub{margin:2px 0 12px;font-size:.8rem;color:#94a3b8}
+.tabs,.row{display:grid;gap:6px;margin-bottom:10px}.tabs{grid-template-columns:repeat(3,1fr)}.row{grid-template-columns:1fr 1fr}
+.tab{padding:10px 4px;border-radius:9px;border:1px solid #334155;background:#1e293b;color:#cbd5e1;font-weight:700;font-size:.8rem}
+.tab.active,.btn{background:#10b981;color:#064e3b;border-color:#10b981}.card{background:#1e293b;border-radius:12px;padding:12px;margin-bottom:10px}
+label{display:block;font-size:.76rem;color:#cbd5e1;margin-bottom:3px;font-weight:600}
+input,select{width:100%;padding:9px;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#fff;margin-bottom:8px;font-size:.92rem}
+.btn{width:100%;padding:10px;border:none;border-radius:9px;font-weight:700;margin-bottom:6px}.sec{background:#334155;color:#fff}
+.out{font-size:.8rem;color:#93c5fd;white-space:pre-wrap;margin-top:4px}.hidden{display:none}.legal{font-size:.72rem;color:#94a3b8}
+</style></head><body><main class="app">
+<h1>FolioClaro Offline</h1><p class="sub">100% local · Sin servidor ni terceros</p>
+<nav class="tabs">
+<button class="tab active" onclick="verTab('gasto',this)">Gasto</button>
+<button class="tab" onclick="verTab('pago',this)">Pago</button>
+<button class="tab" onclick="verTab('cierre',this)">Cierre</button>
+</nav>
+<section id="tab-gasto" class="card">
+<label>Concepto</label><input id="gConcepto" placeholder="Limpieza o cuota 3 de 6">
+<div class="row"><div><label>Rubro</label><select id="gRubro"><option>ORDINARIA</option><option>EXTRAORDINARIA</option></select></div>
+<div><label>Columna</label><select id="gCol"><option>A</option><option>B</option><option>C</option></select></div></div>
+<div class="row"><div><label>Moneda</label><select id="gMon"><option>ARS</option><option>USD</option></select></div>
+<div><label>Importe</label><input id="gImp" inputmode="decimal" placeholder="45000,00"></div></div>
+<label>Cotizacion ARS/USD (congelada si USD)</label><input id="gTc" inputmode="decimal" value="1200,00">
+<button class="btn" onclick="agregarGasto()">Guardar gasto</button><div class="out" id="outGasto"></div></section>
+<section id="tab-pago" class="card hidden">
+<div class="row"><div><label>UF</label><input id="pUf" placeholder="4B"></div>
+<div><label>Subcuenta</label><select id="pSub"><option>INQUILINO</option><option>PROPIETARIO</option></select></div></div>
+<label>Importe ARS</label><input id="pImp" inputmode="decimal" placeholder="19500,00">
+<button class="btn" onclick="agregarPago()">Guardar pago</button><div class="out" id="outPago"></div></section>
+<section id="tab-cierre" class="card hidden">
+<div class="row"><div><label>CUIT</label><input id="cCuit" inputmode="numeric" placeholder="30712345671"></div>
+<div><label>UF activas</label><input id="cUf" type="number" min="1" value="18"></div></div>
+<label>Jurisdiccion</label><select id="cJur"><option>CABA</option><option>PBA</option><option>NACIONAL</option></select>
+<label>Licencia EXP-V1-... (gratis hasta 20 UF)</label><input id="cLic" placeholder="EXP-V1-...">
+<button class="btn sec" onclick="activarLic()">Activar licencia</button>
+<button class="btn" onclick="resumenMes()">Resumen del mes</button><div class="out" id="outCierre"></div></section>
+<section class="card"><label>Frase exclusiva respaldo cifrado (min 10)</label>
+<input id="rFrase" type="password" autocomplete="off">
+<div class="row"><button class="btn sec" onclick="exportarCif()">Exportar</button>
+<button class="btn sec" onclick="document.getElementById('rFile').click()">Importar</button></div>
+<input id="rFile" type="file" accept=".json" class="hidden" onchange="importarCif(event)">
+<div class="out" id="outResp"></div></section>
+<p class="legal">Solo el consorcio titular accede a sus datos (Ley 25.326). Cifrado AES-256-GCM sin llave maestra ni copia del proveedor.</p>
+</main>
+<script>
+if("serviceWorker"in navigator)navigator.serviceWorker.register("./sw.js").catch(()=>{});
+const K="folioclaro_offline_v1",$=(id)=>document.getElementById(id);
+const rd=()=>JSON.parse(localStorage.getItem(K)||'{"gastos":[],"pagos":[],"lic":""}');
+const wr=(d)=>localStorage.setItem(K,JSON.stringify(d));
+const cent=(v)=>{const m=String(v||"").trim().replace(/\s+/g,"").replace(",",".").match(/^(\d+)(?:\.(\d{1,2}))?$/);return m?BigInt(m[1]+(m[2]||"").padEnd(2,"0")):0n;};
+const fmt=(c)=>(c/100n)+"."+String(c%100n).padStart(2,"0");
+const cln=(v)=>String(v||"").replace(/[\s"'“”\u200B-\u200D\uFEFF]/g,"").toUpperCase();
+function cuitOk(c){if(!/^\d{11}$/.test(c))return false;const w=[5,4,3,2,7,6,5,4,3,2];let s=0;for(let i=0;i<10;i++)s+=Number(c[i])*w[i];const r=11-(s%11);return(r===11?0:r===10?9:r)===Number(c[10]);}
+function verTab(id,el){["gasto","pago","cierre"].forEach(k=>$("tab-"+k).classList.toggle("hidden",k!==id));document.querySelectorAll(".tab").forEach(b=>b.classList.remove("active"));el.classList.add("active");}
+function agregarGasto(){const c=$("gConcepto").value.trim(),mon=$("gMon").value,imp=cent($("gImp").value),tc=cent($("gTc").value);if(!c||imp<=0n||(mon==="USD"&&tc<=0n)){$("outGasto").textContent="Completa concepto e importe valido.";return;}const ars=mon==="ARS"?imp:(imp*tc+50n)/100n,d=rd();d.gastos.push({c,r:$("gRubro").value,col:$("gCol").value,mon,imp:fmt(imp),tc:mon==="USD"?fmt(tc):null,ars:ars.toString()});wr(d);$("gConcepto").value="";$("gImp").value="";$("outGasto").textContent="Guardado offline ("+d.gastos.length+"): ARS "+fmt(ars);}
+function agregarPago(){const uf=$("pUf").value.trim().toUpperCase(),imp=cent($("pImp").value);if(!uf||imp<=0n){$("outPago").textContent="Completa UF e importe valido.";return;}const d=rd();d.pagos.push({uf,sub:$("pSub").value,ars:imp.toString()});wr(d);$("pImp").value="";$("outPago").textContent="Pago guardado para UF "+uf+" ("+d.pagos.length+").";}
+function activarLic(){const raw=cln($("cLic").value),m=raw.match(/^EXP-(V1\|.+)-([0-9A-F]{4}(?:-[0-9A-F]{4}){3})$/);if(!m){$("outCierre").textContent="Formato invalido.";return;}const f=m[1].split("|");if(f.length!==10||!cuitOk(f[1])){$("outCierre").textContent="CUIT o campos invalidos.";return;}const d=rd();d.lic=raw;wr(d);$("outCierre").textContent="Licencia cargada: CUIT "+f[1]+" · Tope "+f[3]+" UF · Vence "+f[7];}
+function resumenMes(){const d=rd(),uf=Number($("cUf").value||0);if(uf>20&&!d.lic){$("outCierre").textContent="Mas de 20 UF requiere licencia EXP-V1-...";return;}let o=0n,e=0n,pg=0n;d.gastos.forEach(g=>{if(g.r==="ORDINARIA")o+=BigInt(g.ars);else e+=BigInt(g.ars);});d.pagos.forEach(x=>{pg+=BigInt(x.ars);});$("outCierre").textContent=$("cJur").value+"\nOrdinarias: ARS "+fmt(o)+"\nExtraordinarias: ARS "+fmt(e)+"\nTotal: ARS "+fmt(o+e)+"\nPagos: ARS "+fmt(pg);}
+async function der(fr,sal){const en=new TextEncoder(),b=await crypto.subtle.importKey("raw",en.encode(fr),"PBKDF2",false,["deriveKey"]);return crypto.subtle.deriveKey({name:"PBKDF2",salt:sal,iterations:210000,hash:"SHA-256"},b,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);}
+const b64=(u)=>btoa(String.fromCharCode(...new Uint8Array(u))),ub64=(t)=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
+async function exportarCif(){const fr=$("rFrase").value.trim();if(fr.length<10){$("outResp").textContent="Minimo 10 caracteres.";return;}const sal=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12)),k=await der(fr,sal),ct=await crypto.subtle.encrypt({name:"AES-GCM",iv},k,new TextEncoder().encode(JSON.stringify(rd())));const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify({v:1,alg:"AES-256-GCM",sal:b64(sal),iv:b64(iv),data:b64(ct)})],{type:"application/json"}));a.download="respaldo-folioclaro.enc.json";a.click();$("outResp").textContent="Respaldo cifrado descargado.";}
+async function importarCif(ev){const fl=ev.target.files[0],fr=$("rFrase").value.trim();if(!fl||fr.length<10){$("outResp").textContent="Escribe la frase antes de importar.";return;}try{const pkg=JSON.parse(await fl.text()),k=await der(fr,ub64(pkg.sal)),pt=await crypto.subtle.decrypt({name:"AES-GCM",iv:ub64(pkg.iv)},k,ub64(pkg.data));wr(JSON.parse(new TextDecoder().decode(pt)));$("outResp").textContent="Respaldo restaurado.";}catch{$("outResp").textContent="Frase incorrecta o archivo alterado.";}}
+</script></body></html>
